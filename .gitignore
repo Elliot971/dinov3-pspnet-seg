@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.ruff_cache/
+
+# Model Weights and Checkpoints
+weights/
+output_dinov3_vits16/*.pth
+
+# Dataset
+data/
+
+# IDE
+.vscode/
+.idea/
+pyrightconfig.json
+
+# LaTeX Auxiliary Files
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.xdv
+*.fdb_latexmk
+*.fls
+latex_out/
+
+# Archives
+*.tar
+*.tar.gz
+*.zip

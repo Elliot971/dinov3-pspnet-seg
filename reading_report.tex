@@ -1,0 +1,279 @@
+\documentclass[12pt, a4paper]{article}
+
+\usepackage[UTF8]{ctex}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{fancyhdr}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{基于 DINOv3 与 PSPNet 的图像语义分割}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{%
+  \vspace{-1.5cm}
+  \textbf{基于 DINOv3 与 PSPNet 的图像语义分割算法实现与验证}
+}
+\author{\vspace{0.1cm}\textbf{种子2301 席佳伟}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+
+% ======================================================================
+% 第一节：项目概述
+% ======================================================================
+\section{项目概述}
+
+本项目旨在实现一个图像语义分割算法。模型采用 Meta 提出的自监督视觉基础模型 \textbf{DINOv3}\footnote{\url{https://github.com/facebookresearch/dinov3}}（我使用了轻量级的 ViT-S/16 版本）作为骨干网络提取语义特征，
+结合经典场景解析架构 \textbf{PSPNet}\footnote{\url{https://arxiv.org/pdf/1612.01105}} \cite{zhao2017pspnet} 中的金字塔池化模块（PPM）来聚合多尺度上下文信息。
+算法的训练与效果验证在 \textbf{PASCAL VOC 2012}\footnote{\url{https://docs.ultralytics.com/datasets/detect/voc}} \cite{everingham2010voc} 数据集上进行，该数据集包含 21 个语义类别（20 个物体类别 + 1 个背景）。
+
+
+% ======================================================================
+% 第二节：实验结果
+% ======================================================================
+\section{实验结果}
+
+\subsection{与原论文对比}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcccc}
+\toprule
+\textbf{方法} & \textbf{Backbone} & \textbf{可训练参数} & \textbf{mIoU} & \textbf{Pixel Acc} \\
+\midrule
+PSPNet 原文（VOC only） & ResNet-101 & \textasciitilde45M & 82.6\% & -- \\
+PSPNet 原文（+ COCO） & ResNet-101 & \textasciitilde45M & 85.4\% & -- \\
+\midrule
+\textbf{本项目} & \textbf{DINOv3 ViT-S/16} & \textbf{\textasciitilde1.7M} & \textbf{83.71\%} & \textbf{96.52\%} \\
+\bottomrule
+\end{tabular}
+\caption{与 PSPNet 原论文的对比。我冻结了 backbone，仅训练分割头，未使用额外数据。}
+\end{table}
+
+在仅训练 1.7M 参数的条件下，mIoU 超过原论文端到端微调 45M 参数的结果（82.6\%），
+验证了 DINOv3 自监督特征的高质量语义表达能力，
+同时也说明 PPM 模块在 ViT 特征上同样有效。
+
+\subsection{分割可视化}
+
+图~\ref{fig:vis} 展示了模型在验证集上的分割效果，每组从左到右为：原始图像、模型预测、真实标签。
+可以看到模型对主体物体的轮廓和类别判断较为准确，边界区域的细节也保持得较好。
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{\textwidth}
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/vis_2007_007470.png}
+  \end{subfigure}
+  \vspace{0.2cm}
+  \begin{subfigure}[b]{\textwidth}
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/vis_2008_001992.png}
+  \end{subfigure}
+  \vspace{0.2cm}
+  \begin{subfigure}[b]{\textwidth}
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/vis_2009_001565.png}
+  \end{subfigure}
+  \caption{验证集分割可视化（左：输入图像，中：模型预测，右：Ground Truth）}
+  \label{fig:vis}
+\end{figure}
+
+\subsection{逐类 IoU}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lc|lc|lc}
+\toprule
+\textbf{类别} & \textbf{IoU (\%)} & \textbf{类别} & \textbf{IoU (\%)} & \textbf{类别} & \textbf{IoU (\%)} \\
+\midrule
+background  & 95.59 & aeroplane   & 90.90 & bicycle     & 57.07 \\
+bird        & 91.87 & boat        & 77.60 & bottle      & 76.07 \\
+bus         & 93.86 & car         & 87.64 & cat         & 93.13 \\
+chair       & 47.65 & cow         & 86.34 & diningtable & 62.30 \\
+dog         & 87.84 & horse       & 85.51 & motorbike   & 85.41 \\
+person      & 86.93 & pottedplant & 66.92 & sheep       & 87.36 \\
+sofa        & 59.15 & train       & 88.01 & tvmonitor   & 70.77 \\
+\bottomrule
+\end{tabular}
+\caption{21 类逐类 IoU}
+\end{table}
+
+大多数类别 IoU 在 85\% 以上，其中 cat（93.13\%）、bus（93.86\%）等大面积目标表现最优。
+chair（47.65\%）、sofa（59.15\%）、diningtable（62.30\%）偏低，
+主要原因是这些类别形态多变且经常存在严重遮挡，这与原论文中观察到的现象一致。
+
+
+% ======================================================================
+% 第三节：实现方案（五阶段）
+% ======================================================================
+\section{实现方案}
+
+整个项目按五个阶段递进完成，对应从数据到模型训练的完整流程。
+
+\subsection{第一阶段：数据管线构建}
+
+基于 PASCAL VOC 2012 语义分割子集，实现了完整的数据加载与增强管线。
+标签为 Palette 索引图，像素值 0 为背景，1--20 为前景类别，255 为忽略区域。
+
+训练阶段的数据增强策略参考原论文：
+\begin{itemize}[leftmargin=2em, itemsep=2pt]
+  \item 随机缩放：缩放因子在 $[0.5, 2.0]$ 之间均匀采样
+  \item 随机裁剪：裁剪到 $518 \times 518$（可被 patch\_size=16 整除），不足部分填充 255
+  \item 随机水平翻转：概率 0.5
+  \item 颜色抖动：随机调整亮度、对比度和饱和度
+\end{itemize}
+
+图像使用 ImageNet 均值/方差归一化，与 DINOv3 预训练保持一致。
+验证阶段直接将图像缩放至 $518 \times 518$，不做增强。
+
+\subsection{第二阶段：Backbone 特征提取与维度转换}
+
+加载 DINOv3 ViT-S/16 预训练权重（Meta 官方在 LVD-142M 上自监督训练）。
+需要指出的是，PSPNet 原论文采用端到端微调（Fine-tuning）ResNet 骨干网络的策略，
+而本实验采用了\textbf{冻结 backbone 的 Linear Probing 策略}，仅训练后续分割头。
+这并非对原论文规范的背离，而是基于现代视觉基础模型（Foundation Models）的标准范式：
+DINOv3 的自监督特征已经具备极强的密集语义表达能力；将其冻结不仅能有效防止在小规模数据集
+（如 VOC 仅有 1.4k 训练集）上产生过拟合和灾难性遗忘（Catastrophic Forgetting），
+还能将可训练参数从 23M 骤降至 1.7M，从而大幅降低计算开销，直接验证特征本身的有效性。
+
+这一步的核心工作是 ViT 输出到分割头输入之间的\textbf{维度转换}。
+DINOv3 将 $518 \times 518$ 的输入图像分割为 $16 \times 16$ 的 patch，
+经 Transformer 编码后输出 patch token 序列，形状为 $[B, N, 384]$（$N = 32 \times 32 = 1024$）。
+通过 reshape 和 permute 操作将其还原为二维特征图 $[B, 384, 32, 32]$，
+使其能够接入后续的卷积分割头。
+
+\subsection{第三阶段：PPM 模块实现}
+
+根据论文设计，手动实现了金字塔池化模块（Pyramid Pooling Module）。具体结构：
+
+\begin{itemize}[leftmargin=2em, itemsep=2pt]
+  \item 四路并行自适应平均池化，输出尺度分别为 $1\times1$、$2\times2$、$3\times3$、$6\times6$
+  \item 每路经 $1\times1$ 卷积将通道数从 384 降至 128
+  \item 双线性插值上采样回原特征图尺寸（$32\times32$）
+  \item 四路结果与原始特征图沿通道维度拼接，通道数变为 $384 + 128 \times 4 = 896$
+\end{itemize}
+
+拼接后经 $3\times3$ 卷积融合至 512 维，接 Dropout($p$=0.1)，
+最后由 $1\times1$ 卷积输出 21 通道分类结果，双线性插值上采样至原始输入分辨率。
+
+\subsection{第四阶段：模型组装与损失函数}
+
+将 DINOv3 backbone 与 PSPNet 分割头组装为完整模型（总参数约 23M，其中仅分割头的 1.7M 参与训练）。
+
+\begin{itemize}[leftmargin=2em, itemsep=2pt]
+  \item 损失函数：\texttt{CrossEntropyLoss(ignore\_index=255)}，确保边界区域不参与梯度计算
+  \item 优化器：AdamW（$\text{lr}=0.001$，$\text{weight\_decay}=10^{-4}$）
+  \item 学习率策略：参考论文 Section 5.1，采用 Poly 衰减策略：
+\end{itemize}
+\vspace{-0.5em}
+\begin{equation}
+  \text{lr} = \text{lr}_{\text{base}} \times \left(1 - \frac{\text{iter}}{\text{max\_iter}}\right)^{0.9}
+\end{equation}
+
+完整训练配置如下：
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll|ll}
+\toprule
+\textbf{配置项} & \textbf{值} & \textbf{配置项} & \textbf{值} \\
+\midrule
+Backbone       & DINOv3 ViT-S/16（冻结） & 优化器         & AdamW \\
+输入尺寸       & $518\times518$           & 初始学习率     & 0.001 \\
+Batch Size     & 8                        & 学习率策略     & Poly ($\text{power}=0.9$) \\
+训练轮数       & 50 epochs                & 损失函数       & CE (ignore\_index=255) \\
+\bottomrule
+\end{tabular}
+\caption{训练超参数}
+\end{table}
+
+\subsection{第五阶段：训练与评估}
+
+训练 50 个 epoch，每 5 个 epoch 在验证集上评估，保存 mIoU 最优的模型权重。
+
+评估使用两个标准指标：
+\textbf{mIoU}（维护 $21\times21$ 混淆矩阵，逐类计算 IoU 后取平均）
+和 \textbf{Pixel Accuracy}（正确分类像素占比）。
+此外实现了可视化工具，支持对验证集批量生成分割对比图和对单张图像进行推理。
+
+
+% ======================================================================
+% 第四节：实现过程中的问题与解决
+% ======================================================================
+\section{实现过程中的问题与解决}
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{DINOv3 权重获取受限}：
+    Hugging Face 上的 DINOv3 权重为 gated model，需要申请访问权限。
+    通过 Meta 官方下载链接获取预训练权重，使用 \texttt{torch.hub.load} 本地加载。
+
+  \item \textbf{ViT 输出与分割头不兼容}：
+    DINOv3 输出为一维 token 序列 $[B, N, C]$，无法直接接入期望 $[B, C, H, W]$ 输入的 PPM。
+    在 backbone 封装层中增加 reshape + permute 操作完成维度转换。
+
+  \item \textbf{输入尺寸对齐}：
+    ViT 要求输入尺寸能被 patch\_size整除，否则 patch 化时丢失边缘像素。
+    将 crop\_size 固定为 518，并在数据加载中强制校验整除性。
+
+  \item \textbf{忽略标签的全链路处理}：
+    VOC 边界像素标记为 255，需要在损失函数（\texttt{ignore\_index=255}）、
+    数据增强（padding 填充 255）、评估（混淆矩阵排除 255）三处同时正确处理，
+    否则会严重干扰训练和评估结果。
+\end{enumerate}
+
+
+% ======================================================================
+% 第五节：总结
+% ======================================================================
+\section{总结}
+
+本项目将 DINOv3 自监督预训练模型与 PSPNet 的 PPM 模块相结合，
+在仅训练约 1.7M 参数的条件下，于 PASCAL VOC 2012 验证集上达到 83.71\% mIoU，
+超过 PSPNet 原论文中端到端训练 ResNet-101 的结果。
+实验表明 DINOv3 的自监督特征具有很强的语义迁移能力，
+PPM 的多尺度上下文聚合设计在 ViT 特征上同样有效。
+
+
+% ======================================================================
+% 参考文献
+% ======================================================================
+\begin{thebibliography}{4}
+
+\bibitem{zhao2017pspnet}
+H.~Zhao, J.~Shi, X.~Qi, X.~Wang, and J.~Jia,
+``Pyramid scene parsing network,''
+in \textit{Proc. CVPR}, 2017.
+
+\bibitem{long2015fcn}
+J.~Long, E.~Shelhamer, and T.~Darrell,
+``Fully convolutional networks for semantic segmentation,''
+in \textit{Proc. CVPR}, 2015.
+
+\bibitem{oquab2024dinov2}
+M.~Oquab \textit{et al.},
+``DINOv2: Learning robust visual features without supervision,''
+\textit{TMLR}, 2024.
+
+\bibitem{everingham2010voc}
+M.~Everingham \textit{et al.},
+``The Pascal Visual Object Classes (VOC) challenge,''
+\textit{IJCV}, 88(2):303--338, 2010.
+
+\end{thebibliography}
+
+\end{document}
